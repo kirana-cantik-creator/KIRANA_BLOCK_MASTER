@@ -1,0 +1,108 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Kirana Block Master</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<style>
+:root{--a:#ffd1ea;--b:#cfa8ff;--g:#5b2a70;--t:#4a1550}
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-tap-highlight-color:transparent}
+body{font-family:"Baloo 2","Comic Sans MS",system-ui,sans-serif;background:linear-gradient(var(--a),var(--b)) fixed;color:var(--t);min-height:100vh;overscroll-behavior:none}
+main{max-width:440px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 12px 20px;text-align:center}
+button{font:700 15px inherit;font-family:inherit;border:0;border-radius:18px;padding:11px;background:linear-gradient(#ff7cc0,#e83e9b);color:#fff;box-shadow:0 4px 0 #a8246c;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #a8246c}
+img{width:100%;border-radius:24px;display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.row{display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0}.row>*{flex:1}
+#board{display:grid;gap:2px;padding:6px;background:var(--g);border-radius:16px;aspect-ratio:1;touch-action:none}
+.c{border-radius:5px;background:#ffffff1c;min-width:0;min-height:0}
+.f{box-shadow:inset 3px 3px #fff7,inset -3px -3px #0004}
+.pre{opacity:.5}.pop{animation:pop .4s}@keyframes pop{40%{background:#fff;transform:scale(1.3)}}
+#tray{display:flex;height:110px;margin:8px 0}.slot{flex:1;display:flex;align-items:center;justify-content:center;touch-action:none}
+.pc{display:grid;gap:2px}.pc i{border-radius:4px}
+#ghost{position:fixed;pointer-events:none;z-index:5}
+#modal{position:fixed;inset:0;background:#2a0a3caa;display:none;place-items:center;z-index:9;padding:24px}
+#modal>div{background:#fff;color:#4a1550;border-radius:26px;padding:20px;width:100%;max-width:330px;display:grid;gap:10px}
+.items button{padding:8px 2px;font-size:12px}
+</style></head><body><main id="app"></main><div id="modal"></div>
+<script>
+const $=q=>document.querySelector(q),KEY='kbm1',COL=['','#ff5c6c','#ffb627','#43c463','#2fa8ff','#a65cf0','#ff6fb5'];
+const TH=[['Pink Kirana','#ffd1ea','#cfa8ff','#5b2a70',0],['Rainbow','#ffe08a','#8ad8ff','#4b3b8f',150],['Galaxy','#4b3a8f','#12103a','#08061f',300,1],['Candy','#ffc2d8','#fff0a8','#a83279',150],['Ocean','#aee9ff','#3d8fd6','#0b3d66',200],['Forest','#d4f5b0','#4ca66b','#1f4d32',200],['Neon','#2b0054','#00303d','#000018',350,1],['Gold','#fff0b3','#e0a526','#5c3d00',500],['Sakura','#fff0f5','#ffb3cc','#7a3350',250],['Dark Mode','#2b2b38','#15151d','#000000',100,1]];
+const IT={undo:['↩️ Undo',30],hammer:['🔨 Palu',50],bomb:['💣 Bom',100],shuffle:['🔀 Acak',60],hint:['💡 Petunjuk',20]};
+const MODE={classic:'Klasik',adventure:'Petualangan',time:'Time Attack',daily:'Puzzle Harian',zen:'Zen'};
+let S={coins:200,items:{undo:3,hammer:2,bomb:1,shuffle:2,hint:3},own:[0],theme:0,sfx:1,music:0,vib:1,best:{},level:1,stars:{},last:'',streak:0,puzzle:'',size:8,save:null};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const put=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const today=()=>{const d=new Date;return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()+''};
+let G=null,prev=null,view='home',tool='',drag=null,AC;
+/* bentuk: semua rotasi dan cermin dari bentuk dasar */
+const SH=[...new Set(['1','11','111','1111','11111','11/11','111/111','111/111/111','10/11','100/111','100/100/111','111/010','111/010/010','110/011','100/110/011','010/111/010','101/111','10/01','100/010/001','1111/1000','111/101','1100/0111','010/111','11/11/10'].flatMap(s=>{let m=s.split('/').map(r=>[...r]),o=[];for(let i=0;i<8;i++){o.push(m.map(r=>r.join('')).join('/'));m=m[0].map((_,x)=>m.map(r=>r[x]).reverse());if(i==3)m=m.map(r=>r.reverse())}return o}))].map(s=>s.split('/').flatMap((r,y)=>[...r].flatMap((v,x)=>v=='1'?[[x,y]]:[])));
+function rnd(){G.r=(G.r+0x6D2B79F5)|0;let t=Math.imul(G.r^G.r>>>15,1|G.r);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}
+const can=(p,x,y)=>SH[p.s].every(([a,b])=>x+a>=0&&y+b>=0&&x+a<G.n&&y+b<G.n&&!G.b[(y+b)*G.n+x+a]);
+function spot(p){for(let y=0;y<G.n;y++)for(let x=0;x<G.n;x++)if(can(p,x,y))return[x,y]}
+function deal(){let h;for(let k=0;k<60;k++){h=[0,1,2].map(()=>({s:rnd()*SH.length|0,c:1+(rnd()*6|0)}));let f=h.filter(spot).length;if(f>(k<30?2:0))break}G.h=h}
+/* suara */
+function tone(f,d=.1,delay=0,v=.12){AC=AC||new AudioContext;AC.resume();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime+delay;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d)}
+const sfx=(...f)=>S.sfx&&f.forEach((x,i)=>tone(x,.15,i*.08));
+let mi=0;setInterval(()=>{if(S.music&&AC&&!document.hidden)tone([523,659,784,659,587,698,880,698][mi++%8],.35,0,.04)},400);
+function theme(){const t=TH[S.theme],s=document.documentElement.style;s.setProperty('--a',t[1]);s.setProperty('--b',t[2]);s.setProperty('--g',t[3]);s.setProperty('--t',t[5]?'#fff':'#4a1550')}
+function modal(title,btns){const m=$('#modal');m.style.display='grid';m.innerHTML=`<div><h3>${title}</h3></div>`;btns.forEach(([l,f])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{m.style.display='none';sfx(500);f&&f()};m.firstChild.append(b)})}
+const btn=(l,a)=>`<button data-a="${a}">${l}</button>`;
+function go(v){if(v!='home'&&view=='home')history.pushState(1,'');view=v;tool='';draw()}
+onpopstate=()=>{$('#modal').style.display='none';view='home';draw()};
+function draw(){theme();const a=$('#app'),top=t=>`<div class="row">${btn('🏠','home')}<h2>${t}</h2><b>🪙 ${S.coins}</b></div>`;
+if(view=='home')a.innerHTML=`<img src="assets/hero.jpg" alt="Kirana Block Master"><h3>🪙 ${S.coins}</h3><div class="grid">${S.save?btn('▶️ Lanjutkan','resume'):''}${btn('▶️ Play','m:classic')}${btn('🗺️ Petualangan','levels')}${btn('⏱️ Time Attack','m:time')}${btn('📅 Puzzle Harian','m:daily')}${btn('🌸 Zen','m:zen')}${btn('🎁 Hadiah Harian','reward')}${btn('🛒 Toko & Tema','shop')}${btn('⚙️ Pengaturan','set')}</div><p>Developer: KIRANA CANTIK</p>`;
+if(view=='levels'){const p=Math.ceil(S.level/30)-1,pg=S.page??p;a.innerHTML=top('Level '+(pg*30+1)+'–'+(pg*30+30))+'<div class="grid" style="grid-template-columns:repeat(5,1fr)">'+[...Array(30)].map((_,i)=>{const n=pg*30+i+1;return n>S.level?'<b>🔒</b>':btn(n+'<br><small>'+'⭐'.repeat(S.stars[n]||0)+'</small>','l:'+n)}).join('')+`</div><div class="row">${pg?btn('Sebelumnya','p:'+(pg-1)):''}${pg<9?btn('Berikutnya','p:'+(pg+1)):''}</div>`}
+if(view=='shop')a.innerHTML=top('Toko')+'<div class="grid">'+Object.entries(IT).map(([k,v])=>btn(`${v[0]} (${S.items[k]})<br>🪙 ${v[1]}`,'buy:'+k)).join('')+'</div><h3 style="margin-top:16px">Tema</h3><div class="grid">'+TH.map((t,i)=>`<button data-a="th:${i}" style="background:linear-gradient(120deg,${t[2]},${t[3]})">${t[0]}<br>${S.theme==i?'Dipakai':S.own.includes(i)?'Pakai':'🪙 '+t[4]}</button>`).join('')+'</div>';
+if(view=='set')a.innerHTML=top('Pengaturan')+'<img src="assets/mascot.jpg" alt="Kirana"><div class="grid">'+[['sfx','Suara'],['music','Musik'],['vib','Getaran']].map(([k,l])=>btn(l+': '+(S[k]?'ON':'OFF'),'t:'+k)).join('')+btn('Ukuran klasik: '+S.size+'×'+S.size,'size')+btn('Reset progres','reset')+'</div><p>Kirana Block Master 1.0, dibuat oleh KIRANA CANTIK.</p>';
+if(view=='game'){a.innerHTML=top(G.m=='adventure'?'Level '+G.lv:MODE[G.m])+`<div class="row" id="hud"></div><div id="board"></div><div id="tray"></div><div class="row items">${Object.keys(IT).map(k=>btn(IT[k][0]+'<br>'+S.items[k],'i:'+k)).join('')}</div>${btn('⏸️ Jeda','pause')}`;paint()}}
+function paint(pre,popped=[]){const bd=$('#board');bd.style.gridTemplate=`repeat(${G.n},1fr)/repeat(${G.n},1fr)`;bd.innerHTML=G.b.map((v,i)=>{let g=pre&&pre.includes(i);return`<div data-i="${i}" class="c ${v?'f':''} ${g?'pre':''} ${popped.includes(i)?'pop':''}" style="${v||g?'background:'+COL[v||drag.p.c]:''}"></div>`}).join('');
+$('#hud').innerHTML=G.m=='zen'?'<b>Santai saja 🌸</b>':`<b>Skor ${G.sc}</b><b>Terbaik ${S.best[G.m]||0}</b>`+(G.goal?`<b>${G.kind?'Baris '+G.lines:'Skor'}/${G.goal}</b>`:'')+(G.m=='time'?`<b id="clk">⏱️ ${G.time}</b>`:'');
+$('#tray').innerHTML=G.h.map((p,i)=>`<div class="slot" data-s="${i}">${p?piece(p,18):''}</div>`).join('')}
+const piece=(p,z)=>`<div class="pc" style="grid-auto-rows:${z}px;grid-auto-columns:${z}px">${SH[p.s].map(([x,y])=>`<i class="f" style="grid-area:${y+1}/${x+1};background:${COL[p.c]}"></i>`).join('')}</div>`;
+function start(m,lv){const d=today();if(m=='daily'&&S.puzzle==d)return modal('Puzzle hari ini sudah selesai. Kembali besok!',[['Oke']]);
+const n=m=='adventure'?(lv>200?10:lv>100?9:8):m=='classic'?S.size:8;
+G={m,lv,n,b:Array(n*n).fill(0),sc:0,combo:0,lines:0,moves:0,time:90,r:m=='daily'?+d:m=='adventure'?lv*997:Date.now()|0};
+if(m=='adventure'){G.kind=lv%2==0;G.goal=G.kind?3+(lv/15|0):150+lv*20}
+if(m=='daily')G.goal=500;
+let ob=m=='adventure'?Math.min(18,lv%10+(lv/30|0)):m=='daily'?8:0;while(ob){const i=rnd()*n*n|0;if(!G.b[i]){G.b[i]=1+(rnd()*6|0);ob--}}
+deal();prev=null;S.save=G;put();go('game')}
+function clearCells(ids){ids.forEach(i=>G.b[i]=0)}
+function place(k,x,y){const p=G.h[k],n=G.n;prev=JSON.stringify(G);SH[p.s].forEach(([a,b])=>G.b[(y+b)*n+x+a]=p.c);G.h[k]=null;G.moves++;
+const full=[];let L=0;for(let i=0;i<n;i++)for(const l of[[...Array(n)].map((_,j)=>i*n+j),[...Array(n)].map((_,j)=>j*n+i)])if(l.every(c=>G.b[c])){L++;full.push(...l)}
+clearCells(full);G.lines+=L;G.combo=L?G.combo+1:0;let add=SH[p.s].length+10*L*L+(L?10*(G.combo-1):0)+(L&&G.b.every(v=>!v)?300:0);G.sc+=add;
+if(G.m=='time')G.time+=5*L;
+L?sfx(523,659,784,...(G.combo>1||L>1?[1046,1318]:[])):sfx(330);if(S.vib&&navigator.vibrate)navigator.vibrate(L?60:15);
+if(G.h.every(v=>!v))deal();after(full)}
+function after(popped){if(G.m!='zen')S.best[G.m]=Math.max(S.best[G.m]||0,G.sc);paint(null,popped);
+if(G.goal&&(G.kind?G.lines:G.sc)>=G.goal)return win();
+if(!G.h.some(p=>p&&spot(p))){if(G.m=='zen'){G.b.fill(0);paint()}else if(S.items.hammer+S.items.bomb+S.items.shuffle)modal('Tidak ada tempat lagi',[['Pakai item bantuan'],['Akhiri permainan',over]]);else over()}put()}
+function end(t){S.save=null;prev=null;const c=G.sc/50|0;S.coins+=c;put();modal(`${t}<br>Skor ${G.sc}, bonus 🪙 ${c}`,[['Ke beranda',()=>go('home')]])}
+const over=()=>end('Game Over');
+function win(){let t='Puzzle selesai! 🎉';if(G.m=='daily'){S.puzzle=today();S.coins+=100;t+=' Hadiah 🪙 100'}else{const par=G.kind?G.goal*3:Math.ceil(G.goal/30),s=G.moves<=par?3:G.moves<=par*1.5?2:1,l=G.lv;if(!S.stars[l])S.coins+=20+10*s;S.stars[l]=Math.max(s,S.stars[l]||0);S.level=Math.max(S.level,Math.min(300,l+1));delete S.page;t='Level selesai! '+'⭐'.repeat(s)}sfx(523,659,784,1046);end(t)}
+function use(k){if(!S.items[k])return modal(`Beli ${IT[k][0]} seharga 🪙 ${IT[k][1]}?`,[['Beli',()=>{buy(k);draw()}],['Batal']]);
+if(k=='undo'){if(!prev)return;G=S.save=JSON.parse(prev);prev=null}
+else if(k=='shuffle'){prev=JSON.stringify(G);deal()}
+else if(k=='hint'){for(const p of G.h){const s=p&&spot(p);if(s){S.items.hint--;put();draw();drag={p};paint(SH[p.s].map(([a,b])=>(s[1]+b)*G.n+s[0]+a));drag=null;return}}return}
+else{tool=k;return modal('Ketuk kotak di papan yang ingin dihancurkan',[['Oke']])}
+S.items[k]--;sfx(700,900);put();draw()}
+function smash(i){const n=G.n,x=i%n,y=i/n|0,r=tool=='bomb'?1:0,ids=G.b.map((v,j)=>v&&Math.abs(j%n-x)<=r&&Math.abs((j/n|0)-y)<=r?j:-1).filter(j=>j>=0);if(!ids.length)return;prev=JSON.stringify(G);clearCells(ids);S.items[tool]--;tool='';sfx(200,120);draw();after(ids)}
+function buy(k){if(S.coins<IT[k][1])return modal('Koin belum cukup',[['Oke']]);S.coins-=IT[k][1];S.items[k]++;sfx(880,1175);put()}
+function act(x){const[a,v]=x.split(':');sfx(440);
+if(a=='home'){view=='home'||history.back();return}
+if(a=='m')start(v);else if(a=='l')start('adventure',+v);else if(a=='levels'){delete S.page;go('levels')}else if(a=='p'){S.page=+v;draw()}
+else if(a=='resume'){G=S.save;prev=null;go('game')}
+else if(a=='shop'||a=='set')go(a);
+else if(a=='buy'){buy(v);draw()}
+else if(a=='th'){const i=+v;if(!S.own.includes(i)){if(S.coins<TH[i][4])return modal('Koin belum cukup',[['Oke']]);S.coins-=TH[i][4];S.own.push(i)}S.theme=i;put();draw()}
+else if(a=='t'){S[v]^=1;put();draw()}
+else if(a=='size'){S.size=S.size==10?8:S.size+1;put();draw()}
+else if(a=='reset')modal('Hapus semua progres?',[['Ya, hapus',()=>{localStorage.removeItem(KEY);location.reload()}],['Batal']]);
+else if(a=='i')use(v);
+else if(a=='pause')modal('Jeda',[['Lanjutkan'],['Simpan & keluar',()=>{put();act('home')}]]);
+else if(a=='reward'){const d=today();if(d<=S.last)return modal('Hadiah sudah diklaim. Kembali besok!',[['Oke']]);const t=new Date;t.setDate(t.getDate()-1);const y=t.getFullYear()*10000+(t.getMonth()+1)*100+t.getDate()+'';S.streak=S.last==y?S.streak%7+1:1;S.last=d;const c=S.streak*25;S.coins+=c;if(S.streak==7)S.items.bomb++;put();draw();modal(`Hari ke-${S.streak}: 🪙 ${c}${S.streak==7?' + 1 Bom':''}`,[['Asyik!']])}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)return act(b.dataset.a);const c=e.target.closest('[data-i]');if(c&&tool)smash(+c.dataset.i)});
+function move(e){if(!drag)return;const r=$('#board').getBoundingClientRect(),z=(r.width-12)/G.n,g=drag.el,cells=SH[drag.p.s],w=(Math.max(...cells.map(c=>c[0]))+1)*z,h=(Math.max(...cells.map(c=>c[1]))+1)*z,l=e.clientX-w/2,t=e.clientY-h-(e.pointerType=='mouse'?0:50);g.style.left=l+'px';g.style.top=t+'px';
+const x=Math.round((l-r.left-6)/z),y=Math.round((t-r.top-6)/z);drag.at=can(drag.p,x,y)?[x,y]:null;paint(drag.at&&cells.map(([a,b])=>(y+b)*G.n+x+a))}
+document.addEventListener('pointerdown',e=>{const s=e.target.closest('[data-s]');if(!s||drag||!G.h[s.dataset.s])return;e.preventDefault();const k=+s.dataset.s,p=G.h[k],z=($('#board').clientWidth-12)/G.n,el=document.createElement('div');el.id='ghost';el.innerHTML=piece(p,z-2);document.body.append(el);drag={k,p,el,id:e.pointerId};sfx(600);move(e)});
+addEventListener('pointermove',e=>drag&&e.pointerId==drag.id&&move(e));
+function drop(e,cancel){if(!drag||e.pointerId!=drag.id)return;const d=drag;drag=null;d.el.remove();d.at&&!cancel?place(d.k,...d.at):paint()}
+addEventListener('pointerup',e=>drop(e));addEventListener('pointercancel',e=>drop(e,1));
+setInterval(()=>{if(view=='game'&&G.m=='time'&&S.save&&!document.hidden&&$('#modal').style.display!='grid'){G.time--;$('#clk').textContent='⏱️ '+G.time;put();if(G.time<=0){if(drag){drag.el.remove();drag=null}end('Waktu habis!')}}},1000);
+draw();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('service-worker.js');
+</script></body></html>
