@@ -3,6 +3,8 @@
 Unggah isi folder ini ke repository, lalu Settings > Pages > Deploy from branch > main / root.
 ## Uji offline
 Buka sekali lewat alamat Pages, aktifkan mode pesawat, muat ulang. Saat mengubah file, naikkan V di service-worker.js.
+## Gist
+Buat token di GitHub (Settings > Developer settings) dengan izin gist saja, lalu tempel di menu Simpan ke Gist. Gist berstatus secret, tetapi siapa pun yang punya tautannya bisa membacanya.
 ## APK (Capacitor, perlu Node.js dan Android Studio)
 1. npm init -y && npm i @capacitor/core @capacitor/cli @capacitor/android
 2. Salin file game ke folder www/
